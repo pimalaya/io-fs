@@ -1,6 +1,6 @@
 //! I/O-free coroutine to create a filesystem file.
 
-use std::path::PathBuf;
+use std::{fs::Metadata, path::PathBuf};
 
 use log::{debug, trace};
 
@@ -24,7 +24,7 @@ impl CreateFile {
     }
 
     /// Makes the coroutine progress.
-    pub fn resume(&mut self, arg: Option<FsIo>) -> FsResult {
+    pub fn resume(&mut self, arg: Option<FsIo>) -> FsResult<Metadata> {
         let Some(arg) = arg else {
             let Some((path, contents)) = self.contents.take() else {
                 return FsResult::Err(FsError::MissingInput);
@@ -42,7 +42,7 @@ impl CreateFile {
         };
 
         match io {
-            Ok(()) => FsResult::Ok(()),
+            Ok(metadata) => FsResult::Ok(metadata),
             Err(path) => FsResult::Io(FsIo::CreateFile(Err(path))),
         }
     }
