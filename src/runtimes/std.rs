@@ -2,7 +2,8 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    fs, io,
+    fs::{self, File, Metadata},
+    io::{self, Write},
     path::PathBuf,
 };
 
@@ -16,6 +17,7 @@ use crate::io::FsIo;
 /// [`std::io`] to process [`FsIo`].
 pub fn handle(input: FsIo) -> io::Result<FsIo> {
     match input {
+        FsIo::Copy(input) => copy(input),
         FsIo::CreateDir(input) => create_dir(input),
         FsIo::CreateDirs(input) => create_dirs(input),
         FsIo::CreateFile(input) => create_file(input),
@@ -29,6 +31,17 @@ pub fn handle(input: FsIo) -> io::Result<FsIo> {
         FsIo::RemoveFiles(input) => remove_files(input),
         FsIo::Rename(input) => rename(input),
     }
+}
+
+pub fn copy(input: Result<(), (PathBuf, PathBuf)>) -> io::Result<FsIo> {
+    let Err((source, target)) = input else {
+        let kind = io::ErrorKind::InvalidInput;
+        return Err(io::Error::new(kind, "missing paths"));
+    };
+
+    fs::copy(source, target)?;
+
+    Ok(FsIo::Copy(Ok(())))
 }
 
 pub fn create_dir(input: Result<(), PathBuf>) -> io::Result<FsIo> {
@@ -55,15 +68,17 @@ pub fn create_dirs(input: Result<(), HashSet<PathBuf>>) -> io::Result<FsIo> {
     Ok(FsIo::CreateDirs(Ok(())))
 }
 
-pub fn create_file(input: Result<(), (PathBuf, Vec<u8>)>) -> io::Result<FsIo> {
+pub fn create_file(input: Result<Metadata, (PathBuf, Vec<u8>)>) -> io::Result<FsIo> {
     let Err((path, contents)) = input else {
         let kind = io::ErrorKind::InvalidInput;
         return Err(io::Error::new(kind, "missing file contents"));
     };
 
-    fs::write(path, contents)?;
+    let mut file = File::create(path)?;
+    file.write_all(&contents)?;
+    let metadata = file.metadata()?;
 
-    Ok(FsIo::CreateFile(Ok(())))
+    Ok(FsIo::CreateFile(Ok(metadata)))
 }
 
 pub fn create_files(input: Result<(), HashMap<PathBuf, Vec<u8>>>) -> io::Result<FsIo> {

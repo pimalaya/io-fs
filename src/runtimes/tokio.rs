@@ -2,11 +2,15 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    fs::Metadata,
     io,
     path::PathBuf,
 };
 
-use tokio::fs;
+use tokio::{
+    fs::{self, File},
+    io::AsyncWriteExt,
+};
 
 use crate::io::FsIo;
 
@@ -16,6 +20,7 @@ use crate::io::FsIo;
 /// module [`tokio::io`] to process [`FsIo`].
 pub async fn handle(input: FsIo) -> io::Result<FsIo> {
     match input {
+        FsIo::Copy(input) => copy(input).await,
         FsIo::CreateDir(input) => create_dir(input).await,
         FsIo::CreateDirs(input) => create_dirs(input).await,
         FsIo::CreateFile(input) => create_file(input).await,
@@ -29,6 +34,17 @@ pub async fn handle(input: FsIo) -> io::Result<FsIo> {
         FsIo::RemoveFiles(input) => remove_files(input).await,
         FsIo::Rename(input) => rename(input).await,
     }
+}
+
+pub async fn copy(input: Result<(), (PathBuf, PathBuf)>) -> io::Result<FsIo> {
+    let Err((source, target)) = input else {
+        let kind = io::ErrorKind::InvalidInput;
+        return Err(io::Error::new(kind, "missing paths"));
+    };
+
+    fs::copy(source, target).await?;
+
+    Ok(FsIo::Copy(Ok(())))
 }
 
 pub async fn create_dir(input: Result<(), PathBuf>) -> io::Result<FsIo> {
@@ -55,15 +71,17 @@ pub async fn create_dirs(input: Result<(), HashSet<PathBuf>>) -> io::Result<FsIo
     Ok(FsIo::CreateDirs(Ok(())))
 }
 
-pub async fn create_file(input: Result<(), (PathBuf, Vec<u8>)>) -> io::Result<FsIo> {
+pub async fn create_file(input: Result<Metadata, (PathBuf, Vec<u8>)>) -> io::Result<FsIo> {
     let Err((path, contents)) = input else {
         let kind = io::ErrorKind::InvalidInput;
         return Err(io::Error::new(kind, "missing file contents"));
     };
 
-    fs::write(path, contents).await?;
+    let mut file = File::create(path).await?;
+    file.write_all(&contents).await?;
+    let metadata = file.metadata().await?;
 
-    Ok(FsIo::CreateFile(Ok(())))
+    Ok(FsIo::CreateFile(Ok(metadata)))
 }
 
 pub async fn create_files(input: Result<(), HashMap<PathBuf, Vec<u8>>>) -> io::Result<FsIo> {

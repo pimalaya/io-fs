@@ -3,6 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fmt,
+    fs::Metadata,
     path::PathBuf,
 };
 
@@ -17,6 +18,13 @@ use std::{
 /// [runtimes]: crate::runtimes
 #[derive(Clone)]
 pub enum FsIo {
+    /// I/O request to copy a filesystem file or directory.
+    ///
+    /// Input: tuple of source and target path
+    ///
+    /// Output: none
+    Copy(Result<(), (PathBuf, PathBuf)>),
+
     /// I/O request to create a filesystem directory.
     ///
     /// Input: directory path
@@ -36,7 +44,7 @@ pub enum FsIo {
     /// Input: tuple of file path and raw contents (bytes)
     ///
     /// Output: none
-    CreateFile(Result<(), (PathBuf, Vec<u8>)>),
+    CreateFile(Result<Metadata, (PathBuf, Vec<u8>)>),
 
     /// I/O request to create multiple filesystem files.
     ///
@@ -106,6 +114,9 @@ pub enum FsIo {
 impl fmt::Debug for FsIo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Copy(Ok(_)) => f.write_str("copy output"),
+            Self::Copy(Err(_)) => f.write_str("copy input"),
+
             Self::CreateDir(Ok(_)) => f.write_str("create dir output"),
             Self::CreateDir(Err(_)) => f.write_str("create dir input"),
 

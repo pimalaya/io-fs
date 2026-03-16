@@ -7,6 +7,7 @@
 //! [I/O]: crate::io
 //! [runtimes]: crate::runtimes
 
+pub mod copy;
 #[path = "create-dir.rs"]
 pub mod create_dir;
 #[path = "create-dirs.rs"]
