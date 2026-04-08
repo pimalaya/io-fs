@@ -1,207 +1,117 @@
-//! The standard, blocking filesystem runtime.
+//! Synchronous filesystem runtime backed by [`std::fs`].
 
 use std::{
-    collections::{HashMap, HashSet},
-    fs::{self, File, Metadata},
-    io::{self, Write},
+    collections::{BTreeMap, BTreeSet},
+    fs::{self, File},
+    io::{Result, Write},
     path::PathBuf,
 };
 
 use log::debug;
 
-use crate::io::FsIo;
+use crate::io::{FsInput, FsOutput};
 
-/// The standard, blocking filesystem runtime handler.
-///
-/// This handler makes use of standard modules [`std::fs`] and
-/// [`std::io`] to process [`FsIo`].
-pub fn handle(input: FsIo) -> io::Result<FsIo> {
+/// Processes a [`FsInput`] request synchronously using [`std::fs`].
+pub fn handle(input: FsInput) -> Result<FsOutput> {
     match input {
-        FsIo::Copy(input) => copy(input),
-        FsIo::CreateDir(input) => create_dir(input),
-        FsIo::CreateDirs(input) => create_dirs(input),
-        FsIo::CreateFile(input) => create_file(input),
-        FsIo::CreateFiles(input) => create_files(input),
-        FsIo::ReadDir(input) => read_dir(input),
-        FsIo::ReadFile(input) => read_file(input),
-        FsIo::ReadFiles(input) => read_files(input),
-        FsIo::RemoveDir(input) => remove_dir(input),
-        FsIo::RemoveDirs(input) => remove_dirs(input),
-        FsIo::RemoveFile(input) => remove_file(input),
-        FsIo::RemoveFiles(input) => remove_files(input),
-        FsIo::Rename(input) => rename(input),
+        FsInput::Copy { pairs } => copy(pairs),
+        FsInput::DirCreate { paths } => dir_create(paths),
+        FsInput::DirRead { paths } => dir_read(paths),
+        FsInput::DirRemove { paths } => dir_remove(paths),
+        FsInput::FileCreate { files } => file_create(files),
+        FsInput::FileRead { paths } => file_read(paths),
+        FsInput::FileRemove { paths } => file_remove(paths),
+        FsInput::Rename { pairs } => rename(pairs),
     }
 }
 
-pub fn copy(input: Result<(), (PathBuf, PathBuf)>) -> io::Result<FsIo> {
-    let Err((source, target)) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing paths"));
-    };
+/// Copies each `(source, target)` pair.
+pub fn copy(pairs: Vec<(String, String)>) -> Result<FsOutput> {
+    for (source, target) in pairs {
+        fs::copy(PathBuf::from(source), PathBuf::from(target))?;
+    }
 
-    fs::copy(source, target)?;
-
-    Ok(FsIo::Copy(Ok(())))
+    Ok(FsOutput::Copy)
 }
 
-pub fn create_dir(input: Result<(), PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory path"));
-    };
+/// Creates each directory in `paths`.
+pub fn dir_create(paths: BTreeSet<String>) -> Result<FsOutput> {
+    for path in paths {
+        fs::create_dir(PathBuf::from(path))?;
+    }
 
-    fs::create_dir(path)?;
-
-    Ok(FsIo::CreateDir(Ok(())))
+    Ok(FsOutput::DirCreate)
 }
 
-pub fn create_dirs(input: Result<(), HashSet<PathBuf>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory paths"));
-    };
+/// Reads all entries inside each of the given directory `paths`.
+pub fn dir_read(paths: BTreeSet<String>) -> Result<FsOutput> {
+    let mut entries = BTreeMap::new();
 
     for path in paths {
-        fs::create_dir(path)?;
-    }
+        let mut children = BTreeSet::new();
 
-    Ok(FsIo::CreateDirs(Ok(())))
-}
-
-pub fn create_file(input: Result<Metadata, (PathBuf, Vec<u8>)>) -> io::Result<FsIo> {
-    let Err((path, contents)) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file contents"));
-    };
-
-    let mut file = File::create(path)?;
-    file.write_all(&contents)?;
-    let metadata = file.metadata()?;
-
-    Ok(FsIo::CreateFile(Ok(metadata)))
-}
-
-pub fn create_files(input: Result<(), HashMap<PathBuf, Vec<u8>>>) -> io::Result<FsIo> {
-    let Err(contents) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file contents"));
-    };
-
-    for (path, contents) in contents {
-        fs::write(path, contents)?;
-    }
-
-    Ok(FsIo::CreateFiles(Ok(())))
-}
-
-pub fn read_dir(input: Result<HashSet<PathBuf>, PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory path"));
-    };
-
-    let mut paths = HashSet::new();
-    let dir = fs::read_dir(path)?;
-
-    for entry in dir {
-        match entry {
-            Ok(entry) => {
-                paths.insert(entry.path());
+        for entry in fs::read_dir(PathBuf::from(&path))? {
+            match entry {
+                Ok(entry) => {
+                    children.insert(entry.path().to_string_lossy().into_owned());
+                }
+                Err(err) => {
+                    debug!("ignore invalid directory entry: {err}");
+                }
             }
-            Err(err) => {
-                debug!("ignore invalid directory entry: {err}");
-                continue;
-            }
-        };
+        }
+
+        entries.insert(path, children);
     }
 
-    Ok(FsIo::ReadDir(Ok(paths)))
+    Ok(FsOutput::DirRead { entries })
 }
 
-pub fn read_file(input: Result<Vec<u8>, PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file path"));
-    };
+/// Removes each directory in `paths` and all their contents.
+pub fn dir_remove(paths: BTreeSet<String>) -> Result<FsOutput> {
+    for path in paths {
+        fs::remove_dir_all(PathBuf::from(path))?;
+    }
 
-    let contents = fs::read(path)?;
-
-    Ok(FsIo::ReadFile(Ok(contents)))
+    Ok(FsOutput::DirRemove)
 }
 
-pub fn read_files(input: Result<HashMap<PathBuf, Vec<u8>>, HashSet<PathBuf>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file paths"));
-    };
+/// Creates each file in `files` with its associated contents.
+pub fn file_create(files: BTreeMap<String, Vec<u8>>) -> Result<FsOutput> {
+    for (path, contents) in files {
+        let mut file = File::create(PathBuf::from(path))?;
+        file.write_all(&contents)?;
+    }
 
-    let mut contents = HashMap::new();
+    Ok(FsOutput::FileCreate)
+}
+
+/// Reads the raw contents of each file in `paths`.
+pub fn file_read(paths: BTreeSet<String>) -> Result<FsOutput> {
+    let mut contents = BTreeMap::new();
 
     for path in paths {
-        let content = fs::read(&path)?;
-        contents.insert(path, content);
+        let data = fs::read(PathBuf::from(&path))?;
+        contents.insert(path, data);
     }
 
-    Ok(FsIo::ReadFiles(Ok(contents)))
+    Ok(FsOutput::FileRead { contents })
 }
 
-pub fn remove_dir(input: Result<(), PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory path"));
-    };
-
-    fs::remove_dir_all(path)?;
-
-    Ok(FsIo::RemoveDir(Ok(())))
-}
-
-pub fn remove_dirs(input: Result<(), HashSet<PathBuf>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory paths"));
-    };
-
+/// Removes each file in `paths`.
+pub fn file_remove(paths: BTreeSet<String>) -> Result<FsOutput> {
     for path in paths {
-        fs::remove_dir_all(path)?;
+        fs::remove_file(PathBuf::from(path))?;
     }
 
-    Ok(FsIo::RemoveDirs(Ok(())))
+    Ok(FsOutput::FileRemove)
 }
 
-pub fn remove_file(input: Result<(), PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file path"));
-    };
-
-    fs::remove_file(path)?;
-
-    Ok(FsIo::RemoveFile(Ok(())))
-}
-
-pub fn remove_files(input: Result<(), HashSet<PathBuf>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file paths"));
-    };
-
-    for path in paths {
-        fs::remove_file(path)?;
+/// Renames or moves each `(from, to)` pair.
+pub fn rename(pairs: Vec<(String, String)>) -> Result<FsOutput> {
+    for (from, to) in pairs {
+        fs::rename(PathBuf::from(from), PathBuf::from(to))?;
     }
 
-    Ok(FsIo::RemoveFiles(Ok(())))
-}
-
-pub fn rename(input: Result<(), Vec<(PathBuf, PathBuf)>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file paths"));
-    };
-
-    for (from, to) in paths {
-        fs::rename(from, to)?;
-    }
-
-    Ok(FsIo::Rename(Ok(())))
+    Ok(FsOutput::Rename)
 }

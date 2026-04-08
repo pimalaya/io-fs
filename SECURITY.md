@@ -1,7 +1,11 @@
 # Security Policy
 
+## Supported Versions
+
+| Version | Supported      |
+| ------- | -------------- |
+| 0.0.x   | :green_circle: |
+
 ## Reporting a Vulnerability
 
-Feel free to open a public issue here if you found a security vulnerability.
-
-If, for whatever reason, you prefer to not make it public, please write an email to <clement.douin@posteo.net>.
+https://github.com/pimalaya/io-fs/issues/new

@@ -1,49 +1,70 @@
-# I/O Filesystem [![Documentation](https://img.shields.io/docsrs/io-fs)](https://docs.rs/io-fs/latest/io_fs) [![Matrix](https://img.shields.io/matrix/pimalaya:matrix.org?color=success&label=chat)](https://matrix.to/#/#pimalaya:matrix.org)
+# I/O Filesystem [![Documentation](https://img.shields.io/docsrs/io-fs?style=flat&logo=docs.rs&logoColor=white)](https://docs.rs/io-fs/latest/io_fs) [![Matrix](https://img.shields.io/badge/chat-%23pimalaya-blue?style=flat&logo=matrix&logoColor=white)](https://matrix.to/#/#pimalaya:matrix.org) [![Mastodon](https://img.shields.io/badge/news-%40pimalaya-blue?style=flat&logo=mastodon&logoColor=white)](https://fosstodon.org/@pimalaya)
 
-Set of **I/O-free** Rust coroutines and runtimes to manage filesystems.
+**I/O-free** filesystem client library written in Rust
 
-This library allows you to manage filesystems using an I/O-agnostic approach, based on 3 concepts:
+This library provides an I/O-agnostic abstraction over filesystem operations — reading, writing, copying, renaming, and removing files and directories — based on three concepts:
 
 ### Coroutine
 
-A coroutine is an *I/O-free*, *resumable* and *composable* state machine that **emits I/O requests**. A coroutine is considered *terminated* when it does not emit I/O requests anymore.
+A coroutine is an *I/O-free*, *resumable* and *composable* state machine. It **emits I/O requests** without performing any I/O itself, and **receives I/O responses** to make progress. A coroutine is terminated when it stops emitting I/O requests.
 
 *See available coroutines at [./src/coroutines](https://github.com/pimalaya/io-fs/tree/master/src/coroutines).*
 
 ### Runtime
 
-A runtime contains all the I/O logic, and is responsible for **processing I/O requests** emitted by coroutines.
+A runtime contains all the I/O logic. It is responsible for **processing I/O requests** and returning the corresponding I/O responses. A runtime targets a specific execution model (blocking std, async Tokio).
 
 *See available runtimes at [./src/runtimes](https://github.com/pimalaya/io-fs/tree/master/src/runtimes).*
 
 ### Loop
 
-The loop is the glue between coroutines and runtimes. It makes the coroutine progress while allowing runtime to process I/O.
+The loop is the glue between coroutines and runtimes. It drives the coroutine forward by feeding each `FsOutput` back as the next argument, until the coroutine terminates.
 
 ## Examples
 
-### Read a directory synchronously
+### Read a directory (blocking)
 
 ```rust,ignore
-use std::{path::PathBuf};
-
-use io_fs::{coroutines::read_dir::ReadDir, error::FsResult, runtimes::std::handle};
+use io_fs::{
+    coroutines::dir_read::{FsDirRead, FsDirReadResult},
+    runtimes::std::handle,
+};
 
 let mut arg = None;
-let mut coroutine = ReadDir::new("/tmp");
+let mut read = FsDirRead::new(["/tmp"]);
 
-let paths = loop {
-    match coroutine.resume(arg) {
-        FsResult::Ok(paths) => break paths,
-        FsResult::Err(err) => panic!("{err}"),
-        FsResult::Io(io) => arg = Some(handle(io).unwrap()),
+let entries = loop {
+    match read.resume(arg.take()) {
+        FsDirReadResult::Ok(entries) => break entries,
+        FsDirReadResult::Io(input) => arg = Some(handle(input).unwrap()),
+        FsDirReadResult::Err(err) => panic!("{err}"),
     }
 };
 
-println!("Entries inside {}:", path.display());
+for (dir, children) in &entries {
+    for path in children {
+        println!("{path}");
+    }
+}
+```
 
-for path in paths {
-    println!(" - {}", path.display());
+### Create a file (async)
+
+```rust,ignore
+use io_fs::{
+    coroutines::file_create::{FsFileCreate, FsFileCreateResult},
+    runtimes::tokio::handle,
+};
+
+let mut arg = None;
+let mut create = FsFileCreate::new([("/tmp/hello.txt", *b"Hello, world!")]);
+
+loop {
+    match create.resume(arg.take()) {
+        FsFileCreateResult::Ok => break,
+        FsFileCreateResult::Io(input) => arg = Some(handle(input).await.unwrap()),
+        FsFileCreateResult::Err(err) => panic!("{err}"),
+    }
 }
 ```
 
@@ -51,11 +72,12 @@ for path in paths {
 
 ## More examples
 
-Have a look at projects built on the top of this library:
+Have a look at projects built on top of this library:
 
-- [io-vdir](https://github.com/pimalaya/io-vdir): Set of I/O-free Rust coroutines to manage [Vdir](https://vdirsyncer.pimutils.org/en/stable/vdir.html) filesystems.
-- [io-addressbook](https://github.com/pimalaya/io-addressbook): Set of I/O-free Rust coroutines and clients to manage contacts.
-- [Cardamum](https://github.com/pimalaya/cardamum): CLI to manage contacts.
+- [io-vdir](https://github.com/pimalaya/io-vdir): I/O-free coroutines to manage [Vdir](https://vdirsyncer.pimutils.org/en/stable/vdir.html) filesystems
+- [io-addressbook](https://github.com/pimalaya/io-addressbook): I/O-free coroutines to manage contacts
+- [io-maildir](https://github.com/pimalaya/io-maildir): I/O-free coroutines to manage Maildir folders
+- [Cardamum](https://github.com/pimalaya/cardamum): CLI to manage contacts
 
 ## License
 
@@ -66,15 +88,21 @@ This project is licensed under either of:
 
 at your option.
 
+## Social
+
+- Chat on [Matrix](https://matrix.to/#/#pimalaya:matrix.org)
+- News on [Mastodon](https://fosstodon.org/@pimalaya) or [RSS](https://fosstodon.org/@pimalaya.rss)
+- Mail at [pimalaya.org@posteo.net](mailto:pimalaya.org@posteo.net)
+
 ## Sponsoring
 
 [![nlnet](https://nlnet.nl/logo/banner-160x60.png)](https://nlnet.nl/)
 
-Special thanks to the [NLnet foundation](https://nlnet.nl/) and the [European Commission](https://www.ngi.eu/) that helped the project to receive financial support from various programs:
+Special thanks to the [NLnet foundation](https://nlnet.nl/) and the [European Commission](https://www.ngi.eu/) that have been financially supporting the project for years:
 
-- [NGI Assure](https://nlnet.nl/project/Himalaya/) in 2022
-- [NGI Zero Entrust](https://nlnet.nl/project/Pimalaya/) in 2023
-- [NGI Zero Core](https://nlnet.nl/project/Pimalaya-PIM/) in 2024 *(still ongoing)*
+- 2022: [NGI Assure](https://nlnet.nl/project/Himalaya/)
+- 2023: [NGI Zero Entrust](https://nlnet.nl/project/Pimalaya/)
+- 2024: [NGI Zero Core](https://nlnet.nl/project/Pimalaya-PIM/) *(still ongoing in 2026)*
 
 If you appreciate the project, feel free to donate using one of the following providers:
 

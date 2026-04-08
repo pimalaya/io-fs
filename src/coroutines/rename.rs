@@ -1,59 +1,71 @@
-//! I/O-free coroutine to rename multiple filesystem files and/or
+//! I/O-free coroutine to rename or move filesystem files and
 //! directories.
 
-use std::path::PathBuf;
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
+use core::mem;
 
 use log::{debug, trace};
+use thiserror::Error;
 
-use crate::{
-    error::{FsError, FsResult},
-    io::FsIo,
-};
+use crate::io::{FsInput, FsOutput};
 
-/// I/O-free coroutine to rename multiple filesystem files and/or
-/// directories.
-#[derive(Debug)]
-pub struct Rename {
-    sources: Option<Vec<(PathBuf, PathBuf)>>,
+/// Error emitted by the [`FsRename`] coroutine.
+#[derive(Clone, Debug, Error)]
+pub enum FsRenameError {
+    #[error("Invalid rename arg: {0:?}")]
+    InvalidArg(FsOutput),
 }
 
-impl Rename {
-    /// Creates a new coroutine from the given file paths and
-    /// contents.
-    pub fn new(
-        sources: impl IntoIterator<Item = (impl Into<PathBuf>, impl Into<PathBuf>)>,
-    ) -> Self {
-        let sources = sources
-            .into_iter()
-            .map(|(from, to)| (from.into(), to.into()))
-            .collect();
+/// Result emitted on each step of the [`FsRename`] coroutine.
+#[derive(Clone, Debug)]
+pub enum FsRenameResult {
+    /// The coroutine has successfully terminated its progression.
+    Ok,
+    /// A filesystem I/O needs to be performed to make the coroutine
+    /// progress.
+    Io(FsInput),
+    /// The coroutine encountered an unrecoverable error.
+    Err(FsRenameError),
+}
 
+/// I/O-free coroutine to rename or move one or more filesystem files
+/// and/or directories.
+#[derive(Debug)]
+pub struct FsRename {
+    pairs: Vec<(String, String)>,
+}
+
+impl FsRename {
+    /// Creates a new coroutine that will rename each `(from, to)`
+    /// pair.
+    pub fn new(pairs: impl IntoIterator<Item = (impl ToString, impl ToString)>) -> Self {
         Self {
-            sources: Some(sources),
+            pairs: pairs
+                .into_iter()
+                .map(|(from, to)| (from.to_string(), to.to_string()))
+                .collect(),
         }
     }
 
-    /// Makes the coroutine progress.
-    pub fn resume(&mut self, arg: Option<FsIo>) -> FsResult {
-        let Some(arg) = arg else {
-            let Some(sources) = self.sources.take() else {
-                return FsResult::Err(FsError::MissingInput);
-            };
-
-            trace!("wants I/O to rename files");
-            return FsResult::Io(FsIo::Rename(Err(sources)));
-        };
-
-        debug!("resume after renaming files");
-
-        let FsIo::Rename(io) = arg else {
-            let err = FsError::InvalidArgument("rename output", arg);
-            return FsResult::Err(err);
-        };
-
-        match io {
-            Ok(()) => FsResult::Ok(()),
-            Err(path) => FsResult::Io(FsIo::Rename(Err(path))),
+    /// Makes the rename progress.
+    pub fn resume(&mut self, arg: Option<FsOutput>) -> FsRenameResult {
+        match arg {
+            None => {
+                let pairs = mem::take(&mut self.pairs);
+                trace!("wants filesystem I/O to rename {} path(s)", pairs.len());
+                FsRenameResult::Io(FsInput::Rename { pairs })
+            }
+            Some(FsOutput::Rename) => {
+                debug!("resume after renaming");
+                FsRenameResult::Ok
+            }
+            Some(output) => {
+                let err = FsRenameError::InvalidArg(output);
+                FsRenameResult::Err(err)
+            }
         }
     }
 }

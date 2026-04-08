@@ -9,11 +9,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added copy coroutine.
+- Added `FsInput` and `FsOutput` to replace the unified `FsIo` enum.
+  `FsInput` is emitted by coroutines; `FsOutput` is returned by runtimes.
+
+- Added copy coroutine `FsCopy`.
+
+- Added `no_std + alloc` support for the coroutine layer. The `std`
+  feature gate enables the std runtime; the `tokio` feature gate
+  enables the async runtime and implies `std`.
 
 ### Changed
 
-- Create file coroutine now returns `Metadata`.
+- Replaced `std::path::PathBuf` with `alloc::string::String` for all
+  path representations in `FsInput`, `FsOutput`, and coroutines.
+  Runtimes convert to `PathBuf` internally.
+
+- Replaced `HashMap`/`HashSet` with `BTreeMap`/`BTreeSet` from
+  `alloc::collections` throughout `FsInput`, `FsOutput`, and
+  coroutines.
+
+- Each coroutine now accepts a collection (one or more items) rather
+  than a single item, while keeping singular naming:
+  `FsDirCreate`, `FsDirRemove`, `FsFileCreate`, `FsFileRead`,
+  `FsFileRemove`.
+
+- Removed `Metadata` struct (was only returned by `FsFileCreate`).
+
+- Renamed all coroutines to follow the `Fs<Type><Verb>` convention
+  and renamed source files from hyphenated to snake\_case.
+
+- Renamed `FsError::InvalidArgument` to `FsError::UnexpectedOutput`
+  to align with the `FsInput`/`FsOutput` split.
+
+- `tokio` feature now implies `std`.
+
+- Bumped MSRV to `1.87`.
+
+- Bumped edition to `2024`.
+
+- Changed default features from `["std", "tokio"]` to `[]`.
 
 ## [0.0.1] - 2025-07-30
 
@@ -21,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initiated io, coroutines and runtimes.
 - Added std and tokio tests.
-- Added dual license mit apache 2.0.
+- Added dual license MIT and Apache 2.0.
 - Added audit workflow.
 
 ### Changed
@@ -29,5 +63,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made use of `thiserror`, simplify imports.
 - Made use of common `FsError` and `FsResult`.
 
-[unreleased]: https://github.com/pimalaya/himalaya/compare/v0.0.1...HEAD
+[unreleased]: https://github.com/pimalaya/io-fs/compare/v0.0.1...HEAD
 [0.0.1]: https://github.com/pimalaya/io-fs/compare/root..v0.0.1

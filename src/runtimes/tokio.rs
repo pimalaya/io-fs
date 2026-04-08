@@ -1,9 +1,8 @@
-//! The Tokio-based, async filesystem runtime.
+//! Async filesystem runtime backed by [`tokio::fs`].
 
 use std::{
-    collections::{HashMap, HashSet},
-    fs::Metadata,
-    io,
+    collections::{BTreeMap, BTreeSet},
+    io::Result,
     path::PathBuf,
 };
 
@@ -12,193 +11,103 @@ use tokio::{
     io::AsyncWriteExt,
 };
 
-use crate::io::FsIo;
+use crate::io::{FsInput, FsOutput};
 
-/// The Tokio-based, async filesystem runtime handler.
-///
-/// This handler makes use of standard module [`std::io`] and Tokio
-/// module [`tokio::io`] to process [`FsIo`].
-pub async fn handle(input: FsIo) -> io::Result<FsIo> {
+/// Processes a [`FsInput`] request asynchronously using
+/// [`tokio::fs`].
+pub async fn handle(input: FsInput) -> Result<FsOutput> {
     match input {
-        FsIo::Copy(input) => copy(input).await,
-        FsIo::CreateDir(input) => create_dir(input).await,
-        FsIo::CreateDirs(input) => create_dirs(input).await,
-        FsIo::CreateFile(input) => create_file(input).await,
-        FsIo::CreateFiles(input) => create_files(input).await,
-        FsIo::ReadDir(input) => read_dir(input).await,
-        FsIo::ReadFile(input) => read_file(input).await,
-        FsIo::ReadFiles(input) => read_files(input).await,
-        FsIo::RemoveDir(input) => remove_dir(input).await,
-        FsIo::RemoveDirs(input) => remove_dirs(input).await,
-        FsIo::RemoveFile(input) => remove_file(input).await,
-        FsIo::RemoveFiles(input) => remove_files(input).await,
-        FsIo::Rename(input) => rename(input).await,
+        FsInput::Copy { pairs } => copy(pairs).await,
+        FsInput::DirCreate { paths } => dir_create(paths).await,
+        FsInput::DirRead { paths } => dir_read(paths).await,
+        FsInput::DirRemove { paths } => dir_remove(paths).await,
+        FsInput::FileCreate { files } => file_create(files).await,
+        FsInput::FileRead { paths } => file_read(paths).await,
+        FsInput::FileRemove { paths } => file_remove(paths).await,
+        FsInput::Rename { pairs } => rename(pairs).await,
     }
 }
 
-pub async fn copy(input: Result<(), (PathBuf, PathBuf)>) -> io::Result<FsIo> {
-    let Err((source, target)) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing paths"));
-    };
+/// Copies each `(source, target)` pair.
+pub async fn copy(pairs: Vec<(String, String)>) -> Result<FsOutput> {
+    for (source, target) in pairs {
+        fs::copy(PathBuf::from(source), PathBuf::from(target)).await?;
+    }
 
-    fs::copy(source, target).await?;
-
-    Ok(FsIo::Copy(Ok(())))
+    Ok(FsOutput::Copy)
 }
 
-pub async fn create_dir(input: Result<(), PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory path"));
-    };
-
-    fs::create_dir(path).await?;
-
-    Ok(FsIo::CreateDir(Ok(())))
+/// Creates each directory in `paths`.
+pub async fn dir_create(paths: BTreeSet<String>) -> Result<FsOutput> {
+    for path in paths {
+        fs::create_dir(PathBuf::from(path)).await?;
+    }
+    Ok(FsOutput::DirCreate)
 }
 
-pub async fn create_dirs(input: Result<(), HashSet<PathBuf>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory paths"));
-    };
+/// Reads all entries inside each of the given directory `paths`.
+pub async fn dir_read(paths: BTreeSet<String>) -> Result<FsOutput> {
+    let mut entries = BTreeMap::new();
 
     for path in paths {
-        fs::create_dir(path).await?;
+        let mut children = BTreeSet::new();
+        let mut dir = fs::read_dir(PathBuf::from(&path)).await?;
+
+        while let Some(entry) = dir.next_entry().await? {
+            children.insert(entry.path().to_string_lossy().into_owned());
+        }
+
+        entries.insert(path, children);
     }
 
-    Ok(FsIo::CreateDirs(Ok(())))
+    Ok(FsOutput::DirRead { entries })
 }
 
-pub async fn create_file(input: Result<Metadata, (PathBuf, Vec<u8>)>) -> io::Result<FsIo> {
-    let Err((path, contents)) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file contents"));
-    };
-
-    let mut file = File::create(path).await?;
-    file.write_all(&contents).await?;
-    let metadata = file.metadata().await?;
-
-    Ok(FsIo::CreateFile(Ok(metadata)))
-}
-
-pub async fn create_files(input: Result<(), HashMap<PathBuf, Vec<u8>>>) -> io::Result<FsIo> {
-    let Err(contents) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file contents"));
-    };
-
-    for (path, contents) in contents {
-        fs::write(path, contents).await?;
+/// Removes each directory in `paths` and all their contents.
+pub async fn dir_remove(paths: BTreeSet<String>) -> Result<FsOutput> {
+    for path in paths {
+        fs::remove_dir_all(PathBuf::from(path)).await?;
     }
 
-    Ok(FsIo::CreateFiles(Ok(())))
+    Ok(FsOutput::DirRemove)
 }
 
-pub async fn read_dir(input: Result<HashSet<PathBuf>, PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory path"));
-    };
-
-    let mut paths = HashSet::new();
-    let mut dir = fs::read_dir(path).await?;
-
-    while let Some(entry) = dir.next_entry().await? {
-        paths.insert(entry.path());
+/// Creates each file in `files` with its associated contents.
+pub async fn file_create(files: BTreeMap<String, Vec<u8>>) -> Result<FsOutput> {
+    for (path, contents) in files {
+        let mut file = File::create(PathBuf::from(path)).await?;
+        file.write_all(&contents).await?;
     }
 
-    Ok(FsIo::ReadDir(Ok(paths)))
+    Ok(FsOutput::FileCreate)
 }
 
-pub async fn read_file(input: Result<Vec<u8>, PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file path"));
-    };
-
-    let contents = fs::read(path).await?;
-
-    Ok(FsIo::ReadFile(Ok(contents)))
-}
-
-pub async fn read_files(
-    input: Result<HashMap<PathBuf, Vec<u8>>, HashSet<PathBuf>>,
-) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file paths"));
-    };
-
-    let mut contents = HashMap::new();
+/// Reads the raw contents of each file in `paths`.
+pub async fn file_read(paths: BTreeSet<String>) -> Result<FsOutput> {
+    let mut contents = BTreeMap::new();
 
     for path in paths {
-        let content = fs::read(&path).await?;
-        contents.insert(path, content);
+        let data = fs::read(PathBuf::from(&path)).await?;
+        contents.insert(path, data);
     }
 
-    Ok(FsIo::ReadFiles(Ok(contents)))
+    Ok(FsOutput::FileRead { contents })
 }
 
-pub async fn remove_dir(input: Result<(), PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory path"));
-    };
-
-    fs::remove_dir_all(path).await?;
-
-    Ok(FsIo::RemoveDir(Ok(())))
-}
-
-pub async fn remove_dirs(input: Result<(), HashSet<PathBuf>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing directory paths"));
-    };
-
+/// Removes each file in `paths`.
+pub async fn file_remove(paths: BTreeSet<String>) -> Result<FsOutput> {
     for path in paths {
-        fs::remove_dir_all(path).await?;
+        fs::remove_file(PathBuf::from(path)).await?;
     }
 
-    Ok(FsIo::RemoveDirs(Ok(())))
+    Ok(FsOutput::FileRemove)
 }
 
-pub async fn remove_file(input: Result<(), PathBuf>) -> io::Result<FsIo> {
-    let Err(path) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file path"));
-    };
-
-    fs::remove_file(path).await?;
-
-    Ok(FsIo::RemoveFile(Ok(())))
-}
-
-pub async fn remove_files(input: Result<(), HashSet<PathBuf>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file paths"));
-    };
-
-    for path in paths {
-        fs::remove_file(path).await?;
+/// Renames or moves each `(from, to)` pair.
+pub async fn rename(pairs: Vec<(String, String)>) -> Result<FsOutput> {
+    for (from, to) in pairs {
+        fs::rename(PathBuf::from(from), PathBuf::from(to)).await?;
     }
 
-    Ok(FsIo::RemoveFiles(Ok(())))
-}
-
-pub async fn rename(input: Result<(), Vec<(PathBuf, PathBuf)>>) -> io::Result<FsIo> {
-    let Err(paths) = input else {
-        let kind = io::ErrorKind::InvalidInput;
-        return Err(io::Error::new(kind, "missing file paths"));
-    };
-
-    for (from, to) in paths {
-        fs::rename(from, to).await?;
-    }
-
-    Ok(FsIo::Rename(Ok(())))
+    Ok(FsOutput::Rename)
 }

@@ -1,52 +1,70 @@
-//! I/O-free coroutine to copy multiple filesystem files and/or
-//! directories.
+//! I/O-free coroutine to copy filesystem files or directories.
 
-use std::path::PathBuf;
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
+use core::mem;
 
 use log::{debug, trace};
+use thiserror::Error;
 
-use crate::{
-    error::{FsError, FsResult},
-    io::FsIo,
-};
+use crate::io::{FsInput, FsOutput};
 
-/// I/O-free coroutine to copy multiple filesystem files and/or
-/// directories.
-#[derive(Debug)]
-pub struct Copy {
-    sources: Option<(PathBuf, PathBuf)>,
+/// Error emitted by the [`FsCopy`] coroutine.
+#[derive(Clone, Debug, Error)]
+pub enum FsCopyError {
+    #[error("Invalid copy arg: {0:?}")]
+    InvalidArg(FsOutput),
 }
 
-impl Copy {
-    /// Creates a new coroutine from the given file paths and
-    /// contents.
-    pub fn new(source: impl Into<PathBuf>, target: impl Into<PathBuf>) -> Self {
+/// Result emitted on each step of the [`FsCopy`] coroutine.
+#[derive(Clone, Debug)]
+pub enum FsCopyResult {
+    /// The coroutine has successfully terminated its progression.
+    Ok,
+    /// A filesystem I/O needs to be performed to make the coroutine
+    /// progress.
+    Io(FsInput),
+    /// The coroutine encountered an unrecoverable error.
+    Err(FsCopyError),
+}
+
+/// I/O-free coroutine to copy one or more filesystem files or
+/// directories.
+#[derive(Debug)]
+pub struct FsCopy {
+    pairs: Vec<(String, String)>,
+}
+
+impl FsCopy {
+    /// Creates a new coroutine that will copy each `(source, target)`
+    /// pair.
+    pub fn new(pairs: impl IntoIterator<Item = (impl ToString, impl ToString)>) -> Self {
         Self {
-            sources: Some((source.into(), target.into())),
+            pairs: pairs
+                .into_iter()
+                .map(|(source, target)| (source.to_string(), target.to_string()))
+                .collect(),
         }
     }
 
-    /// Makes the coroutine progress.
-    pub fn resume(&mut self, arg: Option<FsIo>) -> FsResult {
-        let Some(arg) = arg else {
-            let Some(sources) = self.sources.take() else {
-                return FsResult::Err(FsError::MissingInput);
-            };
-
-            trace!("wants I/O to copy files");
-            return FsResult::Io(FsIo::Copy(Err(sources)));
-        };
-
-        debug!("resume after copying files");
-
-        let FsIo::Copy(io) = arg else {
-            let err = FsError::InvalidArgument("copy output", arg);
-            return FsResult::Err(err);
-        };
-
-        match io {
-            Ok(()) => FsResult::Ok(()),
-            Err(path) => FsResult::Io(FsIo::Copy(Err(path))),
+    /// Makes the copy progress.
+    pub fn resume(&mut self, arg: Option<FsOutput>) -> FsCopyResult {
+        match arg {
+            None => {
+                let pairs = mem::take(&mut self.pairs);
+                trace!("wants filesystem I/O to copy {} path(s)", pairs.len());
+                FsCopyResult::Io(FsInput::Copy { pairs })
+            }
+            Some(FsOutput::Copy) => {
+                debug!("resume after copying");
+                FsCopyResult::Ok
+            }
+            Some(output) => {
+                let err = FsCopyError::InvalidArg(output);
+                FsCopyResult::Err(err)
+            }
         }
     }
 }

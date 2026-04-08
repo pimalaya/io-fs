@@ -1,12 +1,24 @@
+//! Example: create many files asynchronously and report how long it
+//! takes.
+//!
+//! Run with:
+//!
+//! ```sh
+//! N=1000 cargo run --example tokio_create_many_files --features tokio
+//! ```
+
 #![cfg(feature = "tokio")]
 
 use std::{
     env,
-    io::{stdin, stdout, Write as _},
+    io::{Write, stdin, stdout},
     time::Instant,
 };
 
-use io_fs::{coroutines::create_files::CreateFiles, error::FsResult, runtimes::tokio::handle};
+use io_fs::{
+    coroutines::file_create::{FsFileCreate, FsFileCreateResult},
+    runtimes::tokio::handle,
+};
 use tempfile::tempdir;
 
 #[tokio::main]
@@ -14,6 +26,7 @@ async fn main() {
     let _ = env_logger::try_init();
 
     let tmp = tempdir().unwrap();
+    let root = tmp.path().display().to_string();
 
     let n: usize = match env::var("N") {
         Ok(n) => n.parse().unwrap(),
@@ -23,14 +36,13 @@ async fn main() {
     let start = Instant::now();
 
     let mut arg = None;
-    let mut coroutine =
-        CreateFiles::new((0..n).map(|n| (tmp.path().join(n.to_string()), *b"Hello, world!")));
+    let mut create = FsFileCreate::new((0..n).map(|i| (format!("{root}/{i}"), *b"Hello, world!")));
 
     loop {
-        match coroutine.resume(arg) {
-            FsResult::Ok(()) => break,
-            FsResult::Err(err) => panic!("{err}"),
-            FsResult::Io(io) => arg = Some(handle(io).await.unwrap()),
+        match create.resume(arg.take()) {
+            FsFileCreateResult::Ok => break,
+            FsFileCreateResult::Io(input) => arg = Some(handle(input).await.unwrap()),
+            FsFileCreateResult::Err(err) => panic!("{err}"),
         }
     }
 

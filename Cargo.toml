@@ -1,9 +1,10 @@
 [package]
 name = "io-fs"
-description = "Set of I/O-free coroutines and runtimes to manage filesystems"
-version = "0.0.1"
-authors = ["soywod <clement.douin@posteo.net>"]
-edition = "2021"
+description = "I/O-free filesystem client library"
+version = "0.0.2"
+authors = ["Clément DOUIN <pimalaya.org@posteo.net>"]
+rust-version = "1.87"
+edition = "2024"
 license = "MIT OR Apache-2.0"
 categories = ["api-bindings", "filesystem"]
 keywords = ["io-free", "coroutine", "runtime", "file", "directory"]
@@ -18,7 +19,17 @@ rustdoc-args = ["--cfg", "docsrs"]
 [features]
 default = []
 std = []
-tokio = ["dep:tokio"]
+rayon = ["dep:rayon", "std"]
+tokio = ["dep:tokio", "std"]
+tokio-par = ["tokio", "tokio/rt"]
+
+[[example]]
+name = "std_read_dir"
+required-features = ["std"]
+
+[[example]]
+name = "tokio_create_many_files"
+required-features = ["tokio"]
 
 [dev-dependencies]
 env_logger = "0.11"
@@ -26,6 +37,7 @@ tempfile = "3.20"
 tokio = { version = "1", features = ["full"] }
 
 [dependencies]
-log = "0.4"
+log = { version = "0.4", default-features = false }
+rayon = { version = "1", optional = true }
 thiserror = "2"
-tokio = { version = "1", default-features = false, features = ["fs"], optional = true }
+tokio = { version = "1", default-features = false, features = ["fs", "io-util"], optional = true }

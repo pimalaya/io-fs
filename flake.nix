@@ -1,8 +1,10 @@
 {
-  description = "Set of I/O-free Rust coroutines and runtimes to manage filesystems";
+  description = "I/O-free filesystem client library written in Rust";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/staging-next";
+    nixpkgs = {
+      url = "github:nixos/nixpkgs/nixos-25.11";
+    };
     fenix = {
       url = "github:nix-community/fenix/monthly";
       inputs.nixpkgs.follows = "nixpkgs";
