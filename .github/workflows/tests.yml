@@ -2,8 +2,52 @@ name: Tests
 
 on:
   push:
+  pull_request:
 
 jobs:
-  tests:
-    uses: pimalaya/nix/.github/workflows/tests.yml@master
-    secrets: inherit
+  check:
+    name: fmt + clippy + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all-features
+
+  miri:
+    name: miri (stacked and tree borrows)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - run: cargo miri test
+        env:
+          MIRIFLAGS: -Zmiri-symbolic-alignment-check
+      - run: cargo miri test
+        env:
+          MIRIFLAGS: -Zmiri-tree-borrows -Zmiri-symbolic-alignment-check
+
+  coverage:
+    name: coverage -> codecov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-tarpaulin
+      - name: Measure coverage (cobertura.xml)
+        run: cargo tarpaulin --all-features --engine llvm --out Xml
+      - name: Upload to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: cobertura.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false

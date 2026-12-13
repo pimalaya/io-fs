@@ -9,45 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added `FsInput` and `FsOutput` to replace the unified `FsIo` enum.
-  `FsInput` is emitted by coroutines; `FsOutput` is returned by runtimes.
+- Added the filesystem requests, carved out of io-free's `fs` module: files (`FsFileRead`, `FsFileWrite`, `FsFileReadRange`, `FsFileWriteRange`, `FsFileTruncate`, `FsFileRemove`, `FsFileCopy`, `FsFileSync`), directories (`FsDirRead`, `FsDirCreate`, `FsDirRemove`, `FsDirSync`) and paths (`FsPathRename`, `FsPathMeta`, `FsPathCanonicalize`), failing with `FsError`, with the `Fs` group, its `fs_group!` macro, the `FsIo` capability and the `FsSlot` slot.
 
-- Added copy coroutine `FsCopy`.
+  Paths `io_free::fs::*` become `io_fs::*` (`io_fs::file`, `io_fs::dir` and `io_fs::path` staying modules), `group io_free::fs_group` becomes `group io_fs::fs_group`, and `io_free::slot::Fs` becomes `io_fs::FsSlot`. The `Io` methods come with the `FsAsk` trait, `FsYielding` names their futures, and `FsFallible` gives way to io-free's `Fallible` (`type Error = FsError`), so a host also fails a request with `Answer::fail`.
 
-- Added `no_std + alloc` support for the coroutine layer. The `std`
-  feature gate enables the std runtime; the `tokio` feature gate
-  enables the async runtime and implies `std`.
+### Removed
 
-### Changed
-
-- Replaced `std::path::PathBuf` with `alloc::string::String` for all
-  path representations in `FsInput`, `FsOutput`, and coroutines.
-  Runtimes convert to `PathBuf` internally.
-
-- Replaced `HashMap`/`HashSet` with `BTreeMap`/`BTreeSet` from
-  `alloc::collections` throughout `FsInput`, `FsOutput`, and
-  coroutines.
-
-- Each coroutine now accepts a collection (one or more items) rather
-  than a single item, while keeping singular naming:
-  `FsDirCreate`, `FsDirRemove`, `FsFileCreate`, `FsFileRead`,
-  `FsFileRemove`.
-
-- Removed `Metadata` struct (was only returned by `FsFileCreate`).
-
-- Renamed all coroutines to follow the `Fs<Type><Verb>` convention
-  and renamed source files from hyphenated to snake\_case.
-
-- Renamed `FsError::InvalidArgument` to `FsError::UnexpectedOutput`
-  to align with the `FsInput`/`FsOutput` split.
-
-- `tokio` feature now implies `std`.
-
-- Bumped MSRV to `1.87`.
-
-- Bumped edition to `2024`.
-
-- Changed default features from `["std", "tokio"]` to `[]`.
+- Removed the 0.0.x model entirely (the copy, create, read, remove and rename coroutines, the std, tokio and rayon runtimes): 0.1.0 is a new crate under the same name, the filesystem requests of io-free coroutines.
 
 ## [0.0.1] - 2025-07-30
 
@@ -63,5 +31,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made use of `thiserror`, simplify imports.
 - Made use of common `FsError` and `FsResult`.
 
-[unreleased]: https://github.com/pimalaya/io-fs/compare/v0.0.1...HEAD
 [0.0.1]: https://github.com/pimalaya/io-fs/compare/root..v0.0.1
+[unreleased]: https://github.com/pimalaya/io-fs/compare/v0.0.1...HEAD

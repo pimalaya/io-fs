@@ -1,0 +1,3 @@
+# Only the crate counts: cairn/ holds design notes.
+[default]
+exclude-files = ["cairn/*"]

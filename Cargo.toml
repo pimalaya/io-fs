@@ -1,13 +1,13 @@
 [package]
 name = "io-fs"
-description = "I/O-free filesystem client library"
-version = "0.0.2"
-authors = ["Clément DOUIN <pimalaya.org@posteo.net>"]
+description = "I/O-free filesystem requests for Rust"
+version = "0.1.0"
+authors = ["Clément DOUIN (soywod) <pimalaya.org@posteo.net>"]
 rust-version = "1.87"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-categories = ["api-bindings", "filesystem", "no-std"]
-keywords = ["io-free", "coroutine", "runtime", "file", "directory"]
+categories = ["asynchronous", "filesystem", "no-std"]
+keywords = ["pimalaya", "io-free", "filesystem", "sans-io", "no-std"]
 homepage = "https://pimalaya.org"
 documentation = "https://docs.rs/io-fs/latest/io_fs"
 repository = "https://github.com/pimalaya/io-fs"
@@ -16,28 +16,8 @@ repository = "https://github.com/pimalaya/io-fs"
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
-[features]
-default = []
-std = []
-rayon = ["dep:rayon"]
-tokio = ["dep:tokio"]
-tokio-par = ["tokio", "tokio/rt"]
-
-[[example]]
-name = "std_read_dir"
-required-features = ["std"]
-
-[[example]]
-name = "tokio_create_many_files"
-required-features = ["tokio"]
-
-[dev-dependencies]
-env_logger = "0.11"
-tempfile = "3.20"
-tokio = { version = "1", features = ["full"] }
-
 [dependencies]
-log = { version = "0.4", default-features = false }
-rayon = { version = "1", optional = true }
-thiserror = { version = "2", default-features = false }
-tokio = { version = "1", default-features = false, features = ["fs", "io-util"], optional = true }
+io-free = { version = "0.1", default-features = false }
+
+[patch.crates-io]
+io-free = { git = "https://github.com/pimalaya/io-free", branch = "master" }
