@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "io-free"
 version = "0.1.0"
-source = "git+https://github.com/pimalaya/io-free?branch=master#2b6c38eac2506d8989aca6d1cd994dd6986d8a8b"
+source = "git+https://github.com/io-free/io-free?branch=master#bf416be3286789a3f413bd1ce81f0e809c4531de"
 
 [[package]]
 name = "io-fs"

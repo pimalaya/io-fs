@@ -10,7 +10,7 @@ categories = ["asynchronous", "filesystem", "no-std"]
 keywords = ["pimalaya", "io-free", "filesystem", "sans-io", "no-std"]
 homepage = "https://pimalaya.org"
 documentation = "https://docs.rs/io-fs/latest/io_fs"
-repository = "https://github.com/pimalaya/io-fs"
+repository = "https://github.com/io-free/io-fs"
 
 [package.metadata.docs.rs]
 all-features = true
@@ -20,4 +20,4 @@ rustdoc-args = ["--cfg", "docsrs"]
 io-free = { version = "0.1", default-features = false }
 
 [patch.crates-io]
-io-free = { git = "https://github.com/pimalaya/io-free", branch = "master" }
+io-free = { git = "https://github.com/io-free/io-free", branch = "master" }

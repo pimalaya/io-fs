@@ -2,7 +2,7 @@
 
 I/O-free filesystem requests for Rust
 
-The filesystem requests of [io-free](https://github.com/pimalaya/io-free) coroutines: files, directories and paths, one path per request, shared by every filesystem crate (Maildir, vdir, mbox). A protocol written on them stays `no_std` and runtime-agnostic; a host performs them (io-fs-std for std), or a layer answers them as a coroutine (an in-memory tree in a test).
+The filesystem requests of [io-free](https://github.com/io-free/io-free) coroutines: files, directories and paths, one path per request, shared by every filesystem crate (Maildir, vdir, mbox). A protocol written on them stays `no_std` and runtime-agnostic; a host performs them (io-fs-std for std), or a layer answers them as a coroutine (an in-memory tree in a test).
 
 ```rust
 use io_free::{app, io::Io, run::Run, vocab::Yields};

@@ -31,5 +31,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made use of `thiserror`, simplify imports.
 - Made use of common `FsError` and `FsResult`.
 
-[0.0.1]: https://github.com/pimalaya/io-fs/compare/root..v0.0.1
-[unreleased]: https://github.com/pimalaya/io-fs/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/io-free/io-fs/compare/root..v0.0.1
+[unreleased]: https://github.com/io-free/io-fs/compare/v0.0.1...HEAD
